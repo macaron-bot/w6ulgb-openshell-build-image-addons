@@ -20,8 +20,9 @@ SPDX-License-Identifier: Apache-2.0
 # Addons for OpenShell-build-image
 
 This repository builds addon images organized by category under
-`addons/<category>/<addon>/`. Agent addons live in `addons/agents/`, and developer
-tools live in `addons/devtools/`. New categories are discovered automatically.
+`addons/<category>/<addon>/`. Agent addons live in `addons/agents/`, developer
+tools in `addons/devtools/`, and runtime images in `addons/runtimes/`. New
+categories are discovered automatically.
 Each addon image is an OCI index with a separate image for every supported
 architecture. Addons with libc-specific files also have separate images for each
 libc, identified by the `ai.openkaiden.openshell-build-image.libc` descriptor
@@ -89,8 +90,8 @@ podman manifest inspect "$ADDON_INDEX" | jq -r \
 '
 ```
 
-For the `main` build at commit `7ffc10a`, the result is
-`sha256:037b9b45a992c6825b3c8c210819279bb4ec1e24af92abd95d705efb8abc2c15`.
+For the `main` build at commit `4b6e03d`, the result is
+`sha256:151dc0460052b191dbff6d5753dc4ae9b6971f4fa916a7001443fcc71a681162`.
 Using that descriptor digest selects the image itself, so a build does not need
 the other architecture or libc payloads. The `next` tag can move, so inspect it
 again to get the digest for a later build.
@@ -103,7 +104,7 @@ This example uses UBI 10 and the digest above:
 ```Dockerfile
 FROM registry.access.redhat.com/ubi10/ubi:latest
 
-COPY --from=ghcr.io/openkaiden/openshell-build-image-addons-codex@sha256:037b9b45a992c6825b3c8c210819279bb4ec1e24af92abd95d705efb8abc2c15 / /
+COPY --from=ghcr.io/openkaiden/openshell-build-image-addons-codex@sha256:151dc0460052b191dbff6d5753dc4ae9b6971f4fa916a7001443fcc71a681162 / /
 
 ENV CODEX_PATH=/usr/local/bin/codex
 ENV PATH=/usr/local/bin:${PATH}

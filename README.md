@@ -67,7 +67,7 @@ This example uses the Codex image published from `main` under the `next` tag:
 ```sh
 ADDON_INDEX=ghcr.io/openkaiden/openshell-build-image-addons-codex:next
 
-podman manifest inspect "$ADDON_INDEX" | jq -r '
+skopeo inspect --raw "docker://$ADDON_INDEX" | jq -r '
   .manifests[] |
   [.platform.os + "/" + .platform.architecture,
    .annotations["ai.openkaiden.openshell-build-image.libc"],
@@ -75,11 +75,14 @@ podman manifest inspect "$ADDON_INDEX" | jq -r '
 '
 ```
 
-The index has `linux/amd64` and `linux/arm64` descriptors for both `glibc` and
-`musl`. To get exactly the `linux/amd64` and `glibc` image digest:
+`skopeo inspect --raw` prints the index as published, including the libc
+annotations on its descriptors. The index has `linux/amd64` and `linux/arm64`
+descriptors for both `glibc` and `musl`. To select exactly the `linux/amd64`
+and `glibc` image, filter the index by platform and libc annotation and keep
+the result in a shell variable:
 
 ```sh
-podman manifest inspect "$ADDON_INDEX" | jq -r \
+ADDON_DIGEST=$(skopeo inspect --raw "docker://$ADDON_INDEX" | jq -r \
   --arg arch amd64 --arg libc glibc '
   [.manifests[] |
     select(.platform.os == "linux" and
@@ -87,33 +90,37 @@ podman manifest inspect "$ADDON_INDEX" | jq -r \
            .annotations["ai.openkaiden.openshell-build-image.libc"] == $libc) |
     .digest] |
   if length == 1 then .[0] else error("expected exactly one matching addon image") end
-'
+')
 ```
 
-For the `main` build at commit `4b6e03d`, the result is
-`sha256:151dc0460052b191dbff6d5753dc4ae9b6971f4fa916a7001443fcc71a681162`.
-Using that descriptor digest selects the image itself, so a build does not need
-the other architecture or libc payloads. The `next` tag can move, so inspect it
-again to get the digest for a later build.
+`ADDON_DIGEST` holds the digest of the selected image. Using that descriptor
+digest selects the image itself, so a build does not need the other
+architecture or libc payloads. Every build produces a new digest and the `next`
+tag moves when a build is published, so resolve the digest with the command
+above instead of copying one from this documentation.
 
 ## Copy the selected image into a base image
 
 Create a `Containerfile` with the amd64/glibc base image you want to extend.
-This example uses UBI 10 and the digest above:
+This example uses UBI 10 and takes the digest resolved above as a build
+argument:
 
 ```Dockerfile
 FROM registry.access.redhat.com/ubi10/ubi:latest
 
-COPY --from=ghcr.io/openkaiden/openshell-build-image-addons-codex@sha256:151dc0460052b191dbff6d5753dc4ae9b6971f4fa916a7001443fcc71a681162 / /
+ARG ADDON_DIGEST
+COPY --from=ghcr.io/openkaiden/openshell-build-image-addons-codex@${ADDON_DIGEST} / /
 
 ENV CODEX_PATH=/usr/local/bin/codex
 ENV PATH=/usr/local/bin:${PATH}
 ```
 
-Build it for the architecture selected from the index:
+Build it for the architecture selected from the index, passing the digest:
 
 ```sh
-podman build --platform linux/amd64 -t codex-example -f Containerfile .
+podman build --platform linux/amd64 \
+  --build-arg ADDON_DIGEST="$ADDON_DIGEST" \
+  -t codex-example -f Containerfile .
 ```
 
 `COPY` transfers the selected image's files, but does not transfer its `ENV`
